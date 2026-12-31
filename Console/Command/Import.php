@@ -75,8 +75,11 @@ class Import extends Command
                 ),
             );
         } catch (Throwable $throwable) {
-            $errorOutput->writeln('<error>' . OutputFormatter::escape($throwable->getMessage()) . '</error>');
-            $errorOutput->writeln('No email template has been imported.');
+            $errorOutput->writeln(
+                '<error>' . OutputFormatter::escape($throwable->getMessage()) . '</error>',
+                OutputInterface::VERBOSITY_QUIET,
+            );
+            $errorOutput->writeln('No email template has been imported.', OutputInterface::VERBOSITY_QUIET);
 
             return self::FAILURE;
         }
@@ -88,7 +91,7 @@ class Import extends Command
 
     private function refuse(OutputInterface $errorOutput, string $message): int
     {
-        $errorOutput->writeln('<error>' . $message . '</error>');
+        $errorOutput->writeln('<error>' . $message . '</error>', OutputInterface::VERBOSITY_QUIET);
 
         return self::INVALID;
     }

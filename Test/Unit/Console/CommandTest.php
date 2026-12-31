@@ -50,6 +50,22 @@ final class CommandTest extends TestCase
         self::assertSame("There are no email templates to export.\n", $this->export(new ExportResult(null, 0, 0, []))->getDisplay());
     }
 
+    public function test_quiet_hides_everything_but_errors(): void
+    {
+        $quiet = OutputInterface::VERBOSITY_QUIET;
+        $failure = new ImportExportException('broken');
+
+        self::assertSame(
+            "\e[37;41mbroken\e[39;49m\nNo email template has been imported.\n",
+            $this->import([], $quiet, $failure)->getErrorOutput(),
+        );
+        self::assertSame("\e[37;41mbroken\e[39;49m\n", $this->export($failure, $quiet)->getErrorOutput());
+        self::assertStringContainsString('The mode must be', $this->import(['mode' => 'x'], $quiet)->getErrorOutput());
+
+        $import = $this->import([], $quiet);
+        self::assertSame('', $import->getDisplay() . $import->getErrorOutput());
+    }
+
     public function test_export_that_fails(): void
     {
         $tester = $this->export(new ImportExportException('<b>disk</b> full'));
@@ -142,14 +158,16 @@ final class CommandTest extends TestCase
         self::assertSame("\e[37;41m<b>broken</b>\e[39;49m\nNo email template has been imported.\n", $tester->getErrorOutput());
     }
 
-    private function export(ExportResult|ImportExportException $result): CommandTester
-    {
+    private function export(
+        ExportResult|ImportExportException $result,
+        int $verbosity = OutputInterface::VERBOSITY_NORMAL,
+    ): CommandTester {
         $exporter = self::createStub(Exporter::class);
         $exporter->method('export')->willReturnCallback(
             static fn (): ExportResult => $result instanceof ImportExportException ? throw $result : $result,
         );
 
-        return $this->execute(new Export($exporter), [], OutputInterface::VERBOSITY_NORMAL);
+        return $this->execute(new Export($exporter), [], $verbosity);
     }
 
     /**
