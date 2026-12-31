@@ -6,6 +6,7 @@ namespace TemplateProvider\EMailTemplatesImportExport\Test\Unit\Model\Archive;
 
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use TemplateProvider\EMailTemplatesImportExport\Model\Archive\ArchiveFormat;
 use TemplateProvider\EMailTemplatesImportExport\Model\Entry;
@@ -63,12 +64,12 @@ final class ArchiveFormatTest extends TestCase
     public function test_only_known_fields_are_read(): void
     {
         $entries = $this->format()->decode('{"eMailTemplates":[{"emailtemplate":'
-            . '{"template_code":5,"template_text":"","template_subject":"","template_id":7,"other":["x"]}}]}');
+            . '{"template_code":5,"template_text":"","template_type":1,"template_subject":"","template_id":7,"other":["x"]}}]}');
 
         self::assertCount(1, $entries);
         self::assertSame('5', $entries[0]->code);
         self::assertSame(array_keys(self::FIELDS), array_keys($entries[0]->fields));
-        self::assertSame(['template_code' => 5, 'template_text' => '', 'template_subject' => ''], array_filter(
+        self::assertSame(['template_code' => 5, 'template_text' => '', 'template_type' => 1, 'template_subject' => ''], array_filter(
             $entries[0]->fields,
             static fn (mixed $value): bool => null !== $value,
         ));
@@ -79,6 +80,30 @@ final class ArchiveFormatTest extends TestCase
         self::assertSame('', (new Entry('A', []))->content());
         self::assertSame('5', (new Entry('A', ['template_text' => 5]))->content());
         self::assertSame('Email template "A"', (new Entry('A', []))->name());
+    }
+
+    #[TestWith([1])]
+    #[TestWith([2])]
+    #[TestWith(['1'])]
+    #[TestWith(['2'])]
+    public function test_the_types_that_magento_can_send(int|string $type): void
+    {
+        self::assertSame($type, $this->format()->decode($this->withType($type))[0]->fields['template_type']);
+    }
+
+    #[TestWith([null])]
+    #[TestWith([0])]
+    #[TestWith([3])]
+    #[TestWith(['7'])]
+    #[TestWith(['html'])]
+    #[TestWith([''])]
+    public function test_other_types_are_refused(null|int|string $type): void
+    {
+        $this->expectExceptionObject(new ImportExportException(
+            'Email template "7" in emailtemplates.json has an invalid value for "template_type".',
+        ));
+
+        $this->format()->decode($this->withType($type));
     }
 
     #[DataProvider('invalidContents')]
@@ -122,6 +147,13 @@ final class ArchiveFormatTest extends TestCase
             '{"eMailTemplates":{"7":{"emailtemplate":{"template_code":"x","template_text":["y"]}}}}',
             'Email template "7" in emailtemplates.json has an invalid value for "template_text".',
         ];
+    }
+
+    private function withType(null|int|string $type): string
+    {
+        $fields = [...self::FIELDS, 'template_type' => $type];
+
+        return json_encode(['eMailTemplates' => [7 => ['emailtemplate' => $fields]]], JSON_THROW_ON_ERROR);
     }
 
     private function format(): ArchiveFormat

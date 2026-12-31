@@ -15,6 +15,9 @@ use TemplateProvider\EMailTemplatesImportExport\Model\MediaReferences;
  */
 class ArchiveFormat
 {
+    /** Text and HTML; a string before version 3 */
+    private const array TYPES = ['1', '2'];
+
     public function __construct(private readonly MediaReferences $mediaReferences)
     {
     }
@@ -100,6 +103,11 @@ class ArchiveFormat
             || '' === (string) ($fields['template_code'] ?? '')
         ) {
             throw new ImportExportException($name . ' has no name, no subject or no text.');
+        }
+
+        // Magento saves other types, but cannot send such a mail
+        if (!\in_array((string) $fields['template_type'], self::TYPES, true)) {
+            throw new ImportExportException(\sprintf('%s has an invalid value for "template_type".', $name));
         }
 
         return new Entry((string) $fields['template_code'], $fields);
