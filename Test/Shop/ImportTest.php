@@ -6,6 +6,7 @@ namespace TemplateProvider\EMailTemplatesImportExport\Test\Shop;
 
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 
 /**
  * @internal
@@ -217,6 +218,60 @@ final class ImportTest extends ShopTestCase
         self::assertSame('old', $this->target->read('pub/media/email/ie/old.png'));
         self::assertNull($this->target->read('pub/media/email/ie/new.png'));
         self::assertSame([], glob($this->target->path('pub/media/email/ie/.*.tmp')));
+    }
+
+    /**
+     * The database cuts off what is too long, without a word.
+     */
+    #[TestWith(['template_code', 150])]
+    #[TestWith(['template_subject', 200])]
+    #[TestWith(['template_sender_name', 200])]
+    #[TestWith(['template_sender_email', 200])]
+    #[TestWith(['orig_template_code', 200])]
+    #[TestWith(['orig_template_variables', 65_535])]
+    public function test_no_column_is_cut_off(string $column, int $length): void
+    {
+        $value = str_repeat('x', $length);
+        $this->target->createArchive('fits.zip', [901 => $this->template('Order', 'x', [$column => $value])]);
+        $this->import('fits.zip');
+        $before = $this->target->dump();
+        self::assertSame($value, $before[0][$column]);
+
+        $this->target->createArchive('a.zip', [901 => $this->template('Other', 'x', [$column => str_repeat('y', $length + 1)])]);
+        $outcome = $this->target->import('a.zip');
+
+        self::assertSame(1, $outcome->exitCode);
+        self::assertStringContainsString('cannot store its ' . $column, $outcome->errorOutput);
+        self::assertSame($before, $this->target->dump());
+    }
+
+    /**
+     * Magento saves any type, but fails when it sends the mail.
+     */
+    #[TestWith([null])]
+    #[TestWith([7])]
+    public function test_a_configured_template_keeps_a_type_that_can_be_sent(?int $type): void
+    {
+        $before = $this->target->fill([$this->template('Order', 'old')]);
+        $this->target->createArchive('a.zip', [901 => $this->template('Order', 'new', ['template_type' => $type])]);
+        $outcome = $this->target->import('a.zip');
+
+        self::assertSame(1, $outcome->exitCode);
+        self::assertStringContainsString('has an invalid value for "template_type"', $outcome->errorOutput);
+        self::assertSame($before, $this->target->dump());
+    }
+
+    #[TestWith(['ORDER TÜR'])]
+    #[TestWith(['Order Tur'])]
+    #[TestWith(['Order Tür '])]
+    public function test_names_are_compared_like_the_database_does(string $name): void
+    {
+        $id = $this->id($this->target->fill([$this->template('Order Tür', 'old')])[0]);
+        $this->target->createArchive('a.zip', [901 => $this->template($name)]);
+        $this->import('a.zip');
+
+        self::assertSame([$name => 'new'], $this->textsOfTarget());
+        self::assertSame($id, $this->id($this->target->dump()[0]));
     }
 
     /**
