@@ -46,16 +46,22 @@ bin/magento tp:import:email-templates update update emailtemplates_20260131_1200
 | `-v` | | list every email template and file |
 
 The exit code is 0 after success, 1 if the import failed or an argument is missing, and 2 for a wrong mode. Warnings and
-errors go to the standard error output. A warning does not change the exit code, also not if a file was left out.
+errors go to the standard error output; `-q` hides everything but errors. A warning does not change the exit code, also not
+if a file was left out.
 
 ### What exactly happens
 
-- **All or nothing.** If one email template cannot be saved, none is imported. Media files written before the error stay.
+- **All or nothing.** If something cannot be saved, no email template is imported, and media files are as they were before.
+- **A dry run really saves everything in the database and takes it back**, so it also fails if Magento would refuse an email
+  template. It uses up some IDs, but writes no media files. It cannot know whether the disk is full or not writable, and what
+  other modules do after email templates are saved for good. Modules that call other systems already while an email template
+  is saved do so in a dry run as well.
 - **An email template exists already** if there is one with the same name. It gets the content of the archive and keeps its
   ID, so Magento goes on using it for the same mails. Upper and lower case make no difference, just like in the backend.
 - **Media files** are those the text refers to with `{{media url=…}}`. Only images, videos, audio, PDF, office documents, text
-  and ZIP files are exported and imported, never scripts. All others are left out with a warning. Another module can allow
-  more types in its `di.xml`, see `MediaPath` in [etc/di.xml](etc/di.xml).
+  and ZIP files are exported and imported, never scripts, and nothing from private directories like `customer` and
+  `downloadable`. The rest is left out with a warning. Another module can add types and private directories in its `di.xml`,
+  see `MediaPath` in [etc/di.xml](etc/di.xml).
 - An archive may contain up to 64 MiB of email templates and 2 GiB of media files, also adjustable in `di.xml`
   (`ArchiveReader`).
 
@@ -77,6 +83,8 @@ Whoever creates an archive decides what your customers get in their mails, and t
 the shop. Import only archives you trust, and use `--dry-run` first. What an archive can never do is write outside
 `pub/media` or put a script there.
 
+Only the owner and the group of the file can read an archive.
+
 ## Upgrade
 
 Archives of versions 1.0 to 1.2 can be imported. The names of the commands, their arguments and modes stay the same. This is
@@ -87,8 +95,11 @@ different:
   whatever template had the same ID there. If you rename a template, the next import creates a new one.
 - Commands return the exit code 0 after success. Before, they always failed at the end, even if they had done their work.
 - Unknown modes are refused. Before, they meant `update`.
-- An import with an error changes no email template. Before, everything up to the error was imported.
-- Media files are only imported if an imported template refers to them, and only of the types above.
+- An import with an error changes nothing. Before, everything up to the error was imported.
+- An archive that contains two email templates for the same one in the shop is refused.
+- Archives can only be read by the owner and the group of the file.
+- Media files are only imported if an imported template refers to them, only of the types above, and not
+  into private directories.
 - The messages of the commands are different, except for "A total of … item(s) have been imported/updated."
 - All PHP classes are new. `Api\ContentInterface` is gone. In your own code use:
 
