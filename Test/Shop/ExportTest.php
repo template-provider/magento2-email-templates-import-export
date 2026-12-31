@@ -1,0 +1,54 @@
+<?php
+
+declare(strict_types = 1);
+
+namespace TemplateProvider\EMailTemplatesImportExport\Test\Shop;
+
+use PHPUnit\Framework\Attributes\CoversNothing;
+use ZipArchive;
+
+/**
+ * @internal
+ */
+#[CoversNothing]
+final class ExportTest extends ShopTestCase
+{
+    public function test_exports_within_the_same_second_do_not_overwrite_each_other(): void
+    {
+        $this->source->fill([$this->template('Order')]);
+
+        // starting the command takes about a second, so some of these meet
+        for ($i = 0; $i < 6; ++$i) {
+            self::assertSame(0, $this->source->export()->exitCode);
+        }
+
+        self::assertCount(6, $this->source->archives());
+    }
+
+    public function test_only_media_files_get_into_the_archive(): void
+    {
+        $this->source->write('pub/media/email/ie/script.php', '<?php');
+        $this->source->write('pub/media/email/ie/.htaccess', 'Deny');
+        $this->source->fill([$this->template('Curious', <<<'HTML'
+            {{media url="../../app/etc/env.php"}} {{media url="email/../../../app/etc/env.php"}}
+            {{media url="email/ie/script.php"}} {{media url=email/ie/.htaccess}} {{media url="email/ie/missing.png"}}
+            HTML)]);
+        $outcome = $this->source->export();
+
+        self::assertSame(0, $outcome->exitCode);
+        self::assertSame(4, substr_count($outcome->errorOutput, 'is not a media file that may be exported'));
+        self::assertStringContainsString('email/ie/missing.png does not exist', $outcome->errorOutput);
+        $zip = new ZipArchive();
+        $zip->open($this->source->archives()[0]);
+        self::assertSame(1, $zip->numFiles);
+    }
+
+    public function test_an_empty_shop_has_nothing_to_export(): void
+    {
+        $outcome = $this->source->export();
+
+        self::assertSame(0, $outcome->exitCode);
+        self::assertSame("There are no email templates to export.\n", $outcome->output);
+        self::assertSame([], $this->source->archives());
+    }
+}

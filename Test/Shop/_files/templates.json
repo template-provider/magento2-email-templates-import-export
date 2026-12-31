@@ -1,0 +1,44 @@
+[
+  {
+    "template_code": "Bestellbestätigung – 日本語",
+    "template_text": "<!--@styles p { color: #333; } @-->\n<p>Grüße, {{var name}}! \\backslash\\ &quot;Zitat&quot;</p>\n<img src=\"{{media url=\"email/ie/logo.png\"}}\">\n<div style=\"background: url({{media url=&quot;email/ie/header.jpg&quot;}})\"></div>\n{{trans \"Thank you, %name\" name=$name}}",
+    "template_styles": "p { color: #333; }",
+    "template_type": 2,
+    "template_subject": "Danke für Ihre Bestellung, {{var name}}",
+    "template_sender_name": "Laden",
+    "template_sender_email": "shop@example.com",
+    "added_at": "2024-02-29 12:00:00",
+    "modified_at": "2025-06-30 08:15:30",
+    "orig_template_code": "sales_email_order_template",
+    "orig_template_variables": "{\"var name\":\"Name \\\"des\\\" Kunden\"}",
+    "is_legacy": 0
+  },
+  {
+    "template_code": "Plain text",
+    "template_text": "Hello {{var name}},\n\nno images here.",
+    "template_styles": null,
+    "template_type": 1,
+    "template_subject": "Hello",
+    "template_sender_name": null,
+    "template_sender_email": null,
+    "added_at": "2020-01-01 00:00:00",
+    "modified_at": "2020-01-01 00:00:00",
+    "orig_template_code": null,
+    "orig_template_variables": null,
+    "is_legacy": 1
+  },
+  {
+    "template_code": "Quotes",
+    "template_text": "<img src=\"{{media url='email/ie/single.gif'}}\"><img src=\"{{media url=email/ie/none.webp}}\"><img src=\"{{media url=\"email/ie/logo.png\"}}\">",
+    "template_styles": "",
+    "template_type": 2,
+    "template_subject": "Quotes",
+    "template_sender_name": null,
+    "template_sender_email": null,
+    "added_at": "2025-01-01 00:00:00",
+    "modified_at": "2025-01-01 00:00:00",
+    "orig_template_code": "",
+    "orig_template_variables": "",
+    "is_legacy": 0
+  }
+]
