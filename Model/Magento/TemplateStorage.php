@@ -19,6 +19,18 @@ use Throwable;
  */
 class TemplateStorage
 {
+    /** The columns that can be too short for a value. */
+    private const array TEXTS = [
+        'template_code',
+        'template_text',
+        'template_styles',
+        'template_subject',
+        'template_sender_name',
+        'template_sender_email',
+        'orig_template_code',
+        'orig_template_variables',
+    ];
+
     public function __construct(
         private readonly TemplateFactory $templateFactory,
         private readonly TemplateResource $templateResource,
@@ -157,7 +169,7 @@ class TemplateStorage
      */
     private function checkSaved(Entry $entry, Template $saved): void
     {
-        foreach (['template_code', 'template_text', 'template_styles', 'template_subject'] as $field) {
+        foreach (self::TEXTS as $field) {
             if ((string) ($entry->fields[$field] ?? '') !== ($saved->getData($field) ?? '')) {
                 throw new ImportExportException(\sprintf('the database of this shop cannot store its %s.', $field));
             }
