@@ -5,8 +5,8 @@ declare(strict_types = 1);
 namespace TemplateProvider\EMailTemplatesImportExport\Test\Unit\Model;
 
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
-use RuntimeException;
 use TemplateProvider\EMailTemplatesImportExport\Model\Action;
 use TemplateProvider\EMailTemplatesImportExport\Model\Archive\ArchiveFormat;
 use TemplateProvider\EMailTemplatesImportExport\Model\Archive\ArchiveReader;
@@ -45,13 +45,14 @@ final class ImporterTest extends TestCase
     {
         $result = $this->import($this->entries());
 
-        self::assertSame(['create one', 'update two', 'old.png from /old.png', 'new.png from new.png'], $this->written);
+        self::assertSame(['create one', 'update two', 'old.png from /old.png', 'new.png from new.png', 'keep'], $this->written);
         self::assertSame(['old.png', 'new.png'], $result->media);
         self::assertSame(4, $result->count());
         self::assertCount(3, $result->entries);
         self::assertSame([
             'Email template "one": gone.png is neither in the archive nor in this shop.',
             'Email template "one": ../x.png is not a media file that may be imported.',
+            'file stays',
             'warning of one',
         ], $result->warnings);
         self::assertTrue($this->isClosed);
@@ -62,16 +63,16 @@ final class ImporterTest extends TestCase
         $result = $this->import($this->entries(), ImportMode::Skip);
 
         self::assertSame(['new.png'], $result->media);
-        self::assertCount(3, $result->warnings);
+        self::assertCount(4, $result->warnings);
     }
 
     public function test_leaves_media_alone(): void
     {
         $result = $this->import($this->entries(), ImportMode::None);
 
-        self::assertSame(['create one', 'update two'], $this->written);
+        self::assertSame(['create one', 'update two', 'keep'], $this->written);
         self::assertSame([], $result->media);
-        self::assertSame(['warning of one'], $result->warnings);
+        self::assertSame(['file stays', 'warning of one'], $result->warnings);
     }
 
     public function test_a_dry_run_reports_the_same_but_writes_nothing(): void
@@ -82,8 +83,32 @@ final class ImporterTest extends TestCase
 
         self::assertSame(var_export($expected->entries, true), var_export($result->entries, true));
         self::assertSame($expected->media, $result->media);
-        self::assertSame($expected->warnings, $result->warnings);
-        self::assertSame([], $this->written);
+        self::assertSame(array_values(array_diff($expected->warnings, ['file stays'])), $result->warnings);
+        self::assertSame(['try create one', 'try update two'], $this->written);
+    }
+
+    public function test_a_dry_run_fails_like_the_import(): void
+    {
+        $this->expectExceptionObject(new ImportExportException('Magento refuses.'));
+
+        $this->import($this->entries(), dryRun: true, failure: 'Magento refuses.');
+    }
+
+    /**
+     * @param list<string> $failed
+     */
+    #[TestWith([[], 'Magento refuses.'])]
+    #[TestWith([['a.png', 'b.png'], 'Magento refuses. These media files could not be restored: a.png, b.png.'])]
+    public function test_restores_media_after_a_failure(array $failed, string $message): void
+    {
+        try {
+            $this->import($this->entries(), failure: 'Magento refuses.', notRestored: $failed);
+            self::fail('The failure was not noticed.');
+        } catch (ImportExportException $exception) {
+            self::assertSame($message, $exception->getMessage());
+        }
+
+        self::assertSame(['create one', 'update two', 'old.png from /old.png', 'new.png from new.png', 'undo'], $this->written);
     }
 
     public function test_writes_nothing_if_a_media_file_is_damaged(): void
@@ -101,12 +126,15 @@ final class ImporterTest extends TestCase
 
     /**
      * @param list<PlannedEntry> $entries
+     * @param list<string> $notRestored
      */
     private function import(
         array $entries,
         ImportMode $mediaMode = ImportMode::Update,
         bool $dryRun = false,
         bool $isDamaged = false,
+        string $failure = '',
+        array $notRestored = [],
     ): ImportResult {
         $archive = self::createStub(OpenArchive::class);
         $archive->method('content')->willReturn('json');
@@ -134,34 +162,55 @@ final class ImporterTest extends TestCase
             $reader,
             $format,
             $planner,
-            $this->templateStorage(),
+            $this->templateStorage($failure),
             new MediaReferences(),
-            new MediaPath(['png' => 'png']),
-            $this->mediaStorage(),
+            new MediaPath(['png' => 'png'], []),
+            $this->mediaStorage($notRestored),
         );
 
         return $importer->import('/path/a.zip', ImportMode::Skip, $mediaMode, $dryRun);
     }
 
-    private function templateStorage(): TemplateStorage
+    private function templateStorage(string $failure): TemplateStorage
     {
         $storage = self::createStub(TemplateStorage::class);
-        $storage->method('save')->willReturnCallback(function (array $entries, callable $beforeCommit): void {
-            foreach ($entries as $entry) {
-                if (!$entry instanceof PlannedEntry) {
-                    throw new RuntimeException('Not planned');
-                }
-
-                $this->written[] = $entry->action->value . ' ' . $entry->entry->code;
-            }
-
-            $beforeCommit();
+        $storage->method('save')->willReturnCallback(
+            function (array $entries, callable $beforeCommit) use ($failure): void {
+                $this->record('', $entries);
+                $beforeCommit();
+                $this->failWith($failure);
+            },
+        );
+        $storage->method('tryOut')->willReturnCallback(function (array $entries) use ($failure): void {
+            $this->record('try ', $entries);
+            $this->failWith($failure);
         });
 
         return $storage;
     }
 
-    private function mediaStorage(): MediaStorage
+    /**
+     * @param array<mixed> $entries
+     */
+    private function record(string $prefix, array $entries): void
+    {
+        foreach ($entries as $entry) {
+            self::assertInstanceOf(PlannedEntry::class, $entry);
+            $this->written[] = $prefix . $entry->action->value . ' ' . $entry->entry->code;
+        }
+    }
+
+    private function failWith(string $message): void
+    {
+        if ('' !== $message) {
+            throw new ImportExportException($message);
+        }
+    }
+
+    /**
+     * @param list<string> $notRestored
+     */
+    private function mediaStorage(array $notRestored): MediaStorage
     {
         $storage = self::createStub(MediaStorage::class);
         $storage->method('exists')->willReturnCallback(
@@ -169,6 +218,16 @@ final class ImporterTest extends TestCase
         );
         $storage->method('write')->willReturnCallback(function (string $path, string $source): void {
             $this->written[] = $path . ' from ' . $source;
+        });
+        $storage->method('keep')->willReturnCallback(function (): array {
+            $this->written[] = 'keep';
+
+            return ['file stays'];
+        });
+        $storage->method('undo')->willReturnCallback(function () use ($notRestored): array {
+            $this->written[] = 'undo';
+
+            return $notRestored;
         });
 
         return $storage;

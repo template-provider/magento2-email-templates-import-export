@@ -75,7 +75,7 @@ final class ExporterTest extends TestCase
         return (new Exporter(
             $storage,
             new MediaReferences(),
-            new MediaPath(['png' => 'png']),
+            new MediaPath(['png' => 'png'], []),
             $media,
             new ArchiveFormat(new MediaReferences()),
             $writer,

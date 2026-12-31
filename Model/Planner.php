@@ -32,17 +32,23 @@ class Planner
     {
         $planned = [];
         $codes = [];
+        $ids = [];
 
         foreach ($entries as $entry) {
-            // the database does not distinguish between upper and lower case either
             $code = mb_strtolower($entry->code);
+            $id = $this->templateStorage->find($entry->code);
 
-            if (\in_array($code, $codes, true)) {
+            // for the database, upper and lower case are the same, and also some letters like u and ü
+            if (isset($codes[$code]) || (null !== $id && isset($ids[$id]))) {
                 throw new ImportExportException(\sprintf('The archive contains %s more than once.', $entry->name()));
             }
 
-            $codes[] = $code;
-            $id = $this->templateStorage->find($entry->code);
+            $codes[$code] = $code;
+
+            if (null !== $id) {
+                $ids[$id] = $id;
+            }
+
             $action = match (true) {
                 null === $id => Action::Create,
                 ImportMode::Skip === $mode => Action::Skip,

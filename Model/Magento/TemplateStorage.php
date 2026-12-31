@@ -66,6 +66,25 @@ class TemplateStorage
     }
 
     /**
+     * Saves everything and takes it back, so that Magento and the database check all of it.
+     *
+     * @param list<PlannedEntry> $entries
+     *
+     * @throws Throwable what the import would fail with
+     */
+    public function tryOut(array $entries): void
+    {
+        $connection = $this->resourceConnection->getConnection();
+        $connection->beginTransaction();
+
+        try {
+            $this->saveEntries($entries);
+        } finally {
+            $connection->rollBack();
+        }
+    }
+
+    /**
      * Saves everything or nothing.
      *
      * @param list<PlannedEntry> $entries
@@ -79,16 +98,25 @@ class TemplateStorage
         $connection->beginTransaction();
 
         try {
-            foreach ($entries as $entry) {
-                $this->saveEntry($entry);
-            }
-
+            $this->saveEntries($entries);
             $beforeCommit();
             $connection->commit();
         } catch (Throwable $exception) {
             $connection->rollBack();
 
             throw $exception;
+        }
+    }
+
+    /**
+     * @param list<PlannedEntry> $entries
+     *
+     * @throws ImportExportException
+     */
+    private function saveEntries(array $entries): void
+    {
+        foreach ($entries as $entry) {
+            $this->saveEntry($entry);
         }
     }
 
@@ -105,8 +133,7 @@ class TemplateStorage
         } catch (Throwable $exception) {
             throw new ImportExportException(
                 \sprintf('%s cannot be saved: %s', $planned->entry->name(), $exception->getMessage()),
-                0,
-                $exception,
+                previous: $exception,
             );
         }
     }

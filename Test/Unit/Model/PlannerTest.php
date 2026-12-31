@@ -50,6 +50,17 @@ final class PlannerTest extends TestCase
         $this->plan([new Entry('tür', []), new Entry('other', []), new Entry('TÜR', [])]);
     }
 
+    #[TestWith(['Order', 'Örder'])]
+    #[TestWith(['Örder', 'Order'])]
+    public function test_two_templates_must_not_replace_the_same_one(string $first, string $second): void
+    {
+        $this->expectExceptionObject(new ImportExportException(
+            \sprintf('The archive contains Email template "%s" more than once.', $second),
+        ));
+
+        $this->plan([new Entry($first, []), new Entry($second, [])]);
+    }
+
     #[TestWith(['{{widget template="x.phtml" block_id="12"}}'])]
     #[TestWith(['{{widget page_id=&quot;3&quot;}}'])]
     #[TestWith(["{{block block_id='3'}}"])]
@@ -83,7 +94,7 @@ final class PlannerTest extends TestCase
     private function plan(array $entries, ImportMode $mode = ImportMode::Update): array
     {
         $storage = self::createStub(TemplateStorage::class);
-        $storage->method('find')->willReturnCallback(static fn (string $code): ?int => 'Order' === $code ? 7 : null);
+        $storage->method('find')->willReturnCallback(static fn (string $code): ?int => \in_array($code, ['Order', 'Örder'], true) ? 7 : null);
 
         return (new Planner($storage))->plan($entries, $mode);
     }
