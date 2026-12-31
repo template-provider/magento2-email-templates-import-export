@@ -101,6 +101,77 @@ final class ImportTest extends ShopTestCase
     }
 
     /**
+     * @param list<string> $names
+     */
+    #[DataProvider('refusals')]
+    public function test_a_dry_run_fails_like_the_import(array $names, string $text, string $message): void
+    {
+        $before = $this->target->fill([$this->template('Order', 'old')]);
+        $templates = [900 => $this->template('Order', '{{media url="email/ie/a.png"}}')];
+
+        foreach ($names as $number => $name) {
+            $templates[901 + $number] = $this->template($name, $text);
+        }
+
+        $this->target->createArchive('a.zip', $templates, ['media/email/ie/a.png' => 'a']);
+        $dryRun = $this->target->import('a.zip', 'update', 'update', '--dry-run');
+        $import = $this->target->import('a.zip');
+
+        self::assertSame(1, $dryRun->exitCode, $dryRun->all());
+        self::assertStringContainsString($message, $dryRun->errorOutput);
+        self::assertSame($import->all(), $dryRun->all());
+        self::assertSame($import->exitCode, $dryRun->exitCode);
+        self::assertSame($before, $this->target->dump());
+        self::assertNull($this->target->read('pub/media/email/ie/a.png'));
+    }
+
+    /**
+     * @return iterable<string, array{list<string>, string, string}>
+     */
+    public static function refusals(): iterable
+    {
+        yield 'too long' => [['Large'], str_repeat('x', 65_536), 'Email template "Large" cannot be saved'];
+
+        // the same name for the database
+        yield 'twice' => [['Tur', 'Tür'], 'new', 'Email template "Tür" cannot be saved'];
+    }
+
+    public function test_two_templates_never_replace_the_same_one(): void
+    {
+        foreach ([['Tur', 'Tür'], ['Tür', 'Tur']] as $names) {
+            $before = $this->target->fill([$this->template('tur', 'old')]);
+            $this->target->createArchive('a.zip', [901 => $this->template($names[0]), 902 => $this->template($names[1])]);
+            $outcome = $this->target->import('a.zip');
+
+            self::assertSame(1, $outcome->exitCode);
+            self::assertStringContainsString('more than once', $outcome->errorOutput);
+            self::assertSame($before, $this->target->dump());
+        }
+    }
+
+    public function test_private_directories_stay_untouched(): void
+    {
+        $this->target->write('pub/media/customer/ie/passport.png', 'private');
+        $this->target->createArchive('a.zip', [901 => $this->template('Order', '{{media url="customer/ie/passport.png"}}')], [
+            'media/customer/ie/passport.png' => 'replaced',
+        ]);
+        $outcome = $this->import('a.zip');
+
+        self::assertStringContainsString('customer/ie/passport.png is not a media file that may be imported', $outcome->errorOutput);
+        self::assertSame('private', $this->target->read('pub/media/customer/ie/passport.png'));
+    }
+
+    public function test_quiet_does_not_hide_errors(): void
+    {
+        $outcome = $this->target->import('missing.zip', 'update', 'update', '-q');
+
+        self::assertSame(1, $outcome->exitCode);
+        self::assertSame('', $outcome->output);
+        self::assertStringContainsString('missing.zip is not a readable ZIP archive', $outcome->errorOutput);
+        self::assertStringContainsString('No email template has been imported.', $outcome->errorOutput);
+    }
+
+    /**
      * Magento itself cuts off what is too long, without a word.
      */
     public function test_imports_nothing_if_one_template_does_not_fit_into_the_database(): void
@@ -126,7 +197,11 @@ final class ImportTest extends ShopTestCase
     {
         $this->target->write('pub/media/email/ie/locked/x.txt', '');
         chmod($this->target->path('pub/media/email/ie/locked'), 0o500);
-        $this->target->createArchive('a.zip', [901 => $this->template('Order', '{{media url="email/ie/locked/a.png"}}')], [
+        $this->target->write('pub/media/email/ie/old.png', 'old');
+        $content = '{{media url="email/ie/old.png"}} {{media url="email/ie/new.png"}} {{media url="email/ie/locked/a.png"}}';
+        $this->target->createArchive('a.zip', [901 => $this->template('Order', $content)], [
+            'media/email/ie/old.png' => 'replaced',
+            'media/email/ie/new.png' => 'new',
             'media/email/ie/locked/a.png' => 'a',
         ]);
 
@@ -139,6 +214,9 @@ final class ImportTest extends ShopTestCase
         self::assertSame(1, $outcome->exitCode);
         self::assertStringContainsString('No email template has been imported.', $outcome->errorOutput);
         self::assertSame([], $this->target->dump());
+        self::assertSame('old', $this->target->read('pub/media/email/ie/old.png'));
+        self::assertNull($this->target->read('pub/media/email/ie/new.png'));
+        self::assertSame([], glob($this->target->path('pub/media/email/ie/.*.tmp')));
     }
 
     /**

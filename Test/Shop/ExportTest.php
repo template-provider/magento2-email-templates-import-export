@@ -43,6 +43,36 @@ final class ExportTest extends ShopTestCase
         self::assertSame(1, $zip->numFiles);
     }
 
+    public function test_private_files_of_customers_do_not_get_into_the_archive(): void
+    {
+        $this->source->write('pub/media/customer/ie/passport.png', 'private');
+        $this->source->fill([$this->template('Curious', '{{media url="customer/ie/passport.png"}}')]);
+        $outcome = $this->source->export();
+
+        self::assertSame(0, $outcome->exitCode);
+        self::assertStringContainsString('customer/ie/passport.png is not a media file that may be exported', $outcome->errorOutput);
+        $zip = new ZipArchive();
+        $zip->open($this->source->archives()[0]);
+        self::assertSame(1, $zip->numFiles);
+    }
+
+    public function test_the_archive_is_private_even_if_the_directory_is_not(): void
+    {
+        $this->source->fill([$this->template('Order')]);
+        $this->source->write('var/export/x.txt', '');
+        $directory = $this->source->path('var/export');
+        $mode = (int) fileperms($directory) & 0o7777;
+        chmod($directory, 0o777);
+
+        try {
+            self::assertSame(0, $this->source->export()->exitCode);
+        } finally {
+            chmod($directory, $mode);
+        }
+
+        self::assertSame(0, (int) fileperms($this->source->archives()[0]) & 0o117);
+    }
+
     public function test_an_empty_shop_has_nothing_to_export(): void
     {
         $outcome = $this->source->export();

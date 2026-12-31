@@ -74,7 +74,7 @@ final readonly class Shop
     {
         $this->helper('', 'reset');
 
-        foreach (['email/ie/*', 'email/ie/.*', 'email/ie/locked/*'] as $pattern) {
+        foreach (['email/ie/*', 'email/ie/.*', 'email/ie/locked/*', 'email/ie/locked/.*', 'customer/ie/*'] as $pattern) {
             $files = glob($this->directory . '/pub/media/' . $pattern);
             array_map(unlink(...), array_filter(false === $files ? [] : $files, is_file(...)));
         }
