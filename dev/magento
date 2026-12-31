@@ -102,6 +102,8 @@ case "$command" in
         in_php php /module/vendor/bin/phpunit --configuration /module/phpunit.shop.xml.dist "$@"
         ;;
     compile)
+        # otherwise an old di.xml from the cache gets compiled
+        in_source bin/magento cache:flush
         in_source bin/magento setup:di:compile
         ;;
     run) in_php "$@" ;;
