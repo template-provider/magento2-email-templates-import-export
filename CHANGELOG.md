@@ -2,20 +2,20 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
-## Unreleased (3.0.0)
+## 3.0.0 - 2026-12-31
 
 Read the [notes on the upgrade](README.md#upgrade). Archives of earlier versions can still be imported.
 
 ### Added
 
 - Magento 2.4.7 to 2.4.9 with PHP 8.3 to 8.5.
-- `--dry-run` shows what an import would do.
+- `--dry-run` shows what an import would do, and fails if the import would fail.
 - Warnings about files that are missing or not allowed, and about references by ID.
 
 ### Changed
 
 - Email templates are recognised by their name, no longer by their ID.
-- An import is complete or changes no email template.
+- An import is complete or changes no email template and no media file.
 - Unknown modes are refused.
 
 ### Fixed
@@ -35,6 +35,8 @@ Read the [notes on the upgrade](README.md#upgrade). Archives of earlier versions
   template refers to are written. Archives are no longer extracted, their size is limited, and broken or encrypted ones are
   refused.
 - An export contains only media files below `pub/media`.
+- Files in private directories of `pub/media`, like uploads of customers, are neither exported nor imported.
+- Other users of the server cannot read an archive.
 
 ### Removed
 
