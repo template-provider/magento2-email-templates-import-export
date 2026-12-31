@@ -6,7 +6,7 @@ and imports it into another shop. Everything happens on the command line; there 
 | Module | Magento Open Source / Adobe Commerce | PHP |
 |---|---|---|
 | 3.x | 2.4.7 to 2.4.9 | 8.3 to 8.5 |
-| 1.x | earlier versions | 7.4, 8.1 and 8.2 |
+| 1.x | up to 2.4.7 | 7.4, 8.1 to 8.3 |
 
 Tested with Magento Open Source.
 
@@ -57,11 +57,15 @@ if a file was left out.
   other modules do after email templates are saved for good. Modules that call other systems already while an email template
   is saved do so in a dry run as well.
 - **An email template exists already** if there is one with the same name. It gets the content of the archive and keeps its
-  ID, so Magento goes on using it for the same mails. Upper and lower case make no difference, just like in the backend.
+  ID, so Magento goes on using it for the same mails. The database compares the names, just like in the
+  backend: upper and lower case, spaces at the end and usually accents and umlauts make no difference, so "Tür" and "tur"
+  are the same.
 - **Media files** are those the text refers to with `{{media url=…}}`. Only images, videos, audio, PDF, office documents, text
   and ZIP files are exported and imported, never scripts, and nothing from private directories like `customer` and
   `downloadable`. The rest is left out with a warning. Another module can add types and private directories in its `di.xml`,
-  see `MediaPath` in [etc/di.xml](etc/di.xml).
+  see `MediaPath` in [etc/di.xml](etc/di.xml). An export stops if it may not read one of the files.
+- **An archive is refused** if a value does not fit into the database, or if the type of an email template is neither text
+  nor HTML, because Magento could not send it.
 - An archive may contain up to 64 MiB of email templates and 2 GiB of media files, also adjustable in `di.xml`
   (`ArchiveReader`).
 
@@ -81,7 +85,9 @@ if a file was left out.
 
 Whoever creates an archive decides what your customers get in their mails, and the directives in a template can read data of
 the shop. Import only archives you trust, and use `--dry-run` first. What an archive can never do is write outside
-`pub/media` or put a script there.
+`pub/media` or put a file there that the server runs. SVG images are allowed, though, and can contain JavaScript, which runs
+when somebody opens the address of the image in a browser. If you do not need them, replace the item `svg` of
+`allowedExtensions` in the `di.xml` of another module, for example with `png`.
 
 Only the owner and the group of the file can read an archive.
 

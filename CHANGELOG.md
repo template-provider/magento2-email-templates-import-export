@@ -27,7 +27,9 @@ Read the [notes on the upgrade](README.md#upgrade). Archives of earlier versions
   HTML entities, like backgrounds.
 - An export replaced another one made within the same second.
 - Magento could not be installed while the module was present, because its commands asked for store views too early.
-- Email templates that are too long for the database were cut off. They are refused now.
+- Names, texts and other values that are too long for the database were cut off. They are refused now.
+- Email templates of an unknown type were imported, but Magento could not send them. They are refused now.
+- An export that may not read a media file names it.
 
 ### Security
 
